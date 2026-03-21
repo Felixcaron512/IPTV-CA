@@ -1,1 +1,180 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Lecteur IPTV Test - Félix</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #0d1117;
+      color: #c9d1d9;
+      margin: 0;
+      padding: 20px;
+    }
+    h1 { text-align: center; color: #58a6ff; }
+    .container { max-width: 1000px; margin: 0 auto; }
+    video {
+      width: 100%;
+      max-height: 70vh;
+      background: black;
+      border: 2px solid #30363d;
+      border-radius: 8px;
+    }
+    .controls {
+      margin: 20px 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+    }
+    input[type="text"] {
+      flex: 1;
+      min-width: 300px;
+      padding: 12px;
+      font-size: 16px;
+      background: #161b22;
+      color: white;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+    }
+    button {
+      padding: 12px 24px;
+      font-size: 16px;
+      background: #238636;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    button:hover { background: #2ea043; }
+    #status {
+      text-align: center;
+      margin: 15px 0;
+      font-size: 1.1em;
+      color: #8b949e;
+    }
+    .test-channels {
+      margin-top: 30px;
+      padding: 15px;
+      background: #161b22;
+      border-radius: 8px;
+    }
+    .test-btn {
+      background: #444c56;
+      margin: 5px;
+    }
+    .test-btn:hover { background: #586069; }
+  </style>
 
+  <!-- hls.js via CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+</head>
+<body>
+
+  <div class="container">
+    <h1>Lecteur IPTV Test (HLS .m3u8)</h1>
+
+    <video id="video" controls autoplay muted></video>
+
+    <div id="status">Entre une URL .m3u8 ou clique sur un test ci-dessous...</div>
+
+    <div class="controls">
+      <input type="text" id="urlInput" placeholder="Colle ton lien .m3u8 ici (ex: https://.../playlist.m3u8)" />
+      <button onclick="playStream()">Lire le flux</button>
+    </div>
+
+    <div class="test-channels">
+      <h3>Flux de test publics / légaux (clique pour tester) :</h3>
+      <button class="test-btn" onclick="loadTest('https://bitdash-a.akamaihd.net/content/sintel/hls/playlist.m3u8')">Sintel (démo film - Akamai)</button>
+      <button class="test-btn" onclick="loadTest('https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8')">Tears of Steel (démo Unified Streaming)</button>
+      <button class="test-btn" onclick="loadTest('https://bloomberg-bloomberg-1-eu.rakuten.wurl.tv/playlist.m3u8')">Bloomberg TV (live news - public)</button>
+      <!-- Ajoute-en d'autres si tu en trouves de stables -->
+    </div>
+  </div>
+
+  <script>
+    const video = document.getElementById('video');
+    const status = document.getElementById('status');
+    const urlInput = document.getElementById('urlInput');
+    let hls = null;
+
+    function initHls() {
+      if (hls) {
+        hls.destroy();
+        hls = null;
+      }
+      video.pause();
+      video.src = '';
+    }
+
+    function playStream() {
+      const url = urlInput.value.trim();
+      if (!url) {
+        status.textContent = "Entre une URL valide stp !";
+        status.style.color = "#f85149";
+        return;
+      }
+      loadAndPlay(url, "Ton flux personnalisé");
+    }
+
+    function loadTest(url) {
+      urlInput.value = url; // remplit le champ pour que tu voies le lien
+      loadAndPlay(url, url.split('/').pop() || "Test stream");
+    }
+
+    function loadAndPlay(url, name) {
+      initHls();
+      status.textContent = `Chargement de ${name}... (patiente 5-10s)`;
+      status.style.color = "#8b949e";
+
+      if (Hls.isSupported()) {
+        hls = new Hls({
+          enableWorker: true,
+          lowLatencyMode: true,
+          backBufferLength: 90
+        });
+
+        hls.loadSource(url);
+        hls.attachMedia(video);
+
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          video.play().catch(err => {
+            console.log("Autoplay bloqué :", err);
+            status.textContent = `Prêt ! Clique sur play si besoin → ${name}`;
+          });
+          status.textContent = `En lecture : ${name}`;
+          status.style.color = "#3fb950";
+        });
+
+        hls.on(Hls.Events.ERROR, (event, data) => {
+          if (data.fatal) {
+            status.textContent = `Erreur fatale : ${data.type} / ${data.details}`;
+            status.style.color = "#f85149";
+            console.error(data);
+          }
+        });
+      } 
+      else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        // Safari natif
+        video.src = url;
+        video.addEventListener('loadedmetadata', () => {
+          video.play();
+          status.textContent = `En lecture (Safari natif) : ${name}`;
+          status.style.color = "#3fb950";
+        });
+      } 
+      else {
+        status.textContent = "Ton navigateur ne supporte pas HLS. Essaie Chrome, Firefox ou Edge.";
+        status.style.color = "#f85149";
+      }
+    }
+
+    // Play avec Entrée
+    urlInput.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') playStream();
+    });
+  </script>
+
+</body>
+</html>
