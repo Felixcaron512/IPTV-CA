@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Créateur de liste M3U - Félix</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #0d1117;
+      color: #c9d1d9;
+      margin: 0;
+      padding: 20px;
+    }
+    h1 { text-align: center; color: #58a6ff; }
+    .container { max-width: 800px; margin: 0 auto; }
+    .input-group {
+      display: flex;
+      gap: 10px;
+      margin: 20px 0;
+    }
+    input, button {
+      padding: 10px;
+      font-size: 16px;
+      border-radius: 6px;
+      border: 1px solid #30363d;
+    }
+    input { flex: 1; background: #161b22; color: white; }
+    button { background: #238636; color: white; cursor: pointer; border: none; }
+    button:hover { background: #2ea043; }
+    #playlist { min-height: 200px; border: 2px dashed #30363d; padding: 15px; border-radius: 8px; }
+    .channel {
+      background: #21262d;
+      padding: 12px;
+      margin: 8px 0;
+      border-radius: 6px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: move;
+      user-select: none;
+    }
+    .channel.dragging { opacity: 0.4; background: #30363d; }
+    .delete-btn { background: #da3633; color: white; border: none; padding: 6px 10px; border-radius: 4px; cursor: pointer; }
+    .delete-btn:hover { background: #f85149; }
+    #generate { display: block; margin: 20px auto; padding: 14px 30px; font-size: 18px; }
+    #status { text-align: center; margin: 15px 0; color: #8b949e; }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <h1>Créateur de liste M3U IPTV</h1>
+
+    <div class="input-group">
+      <input type="text" id="name" placeholder="Nom de la chaîne (ex: France 2)" />
+      <input type="text" id="url" placeholder="URL du flux (ex: http://.../index.m3u8)" />
+      <button onclick="addChannel()">Ajouter</button>
+    </div>
+
+    <div id="playlist"></div>
+
+    <button id="generate" onclick="generateM3U()">Générer et télécharger la liste M3U</button>
+
+    <div id="status">Ajoute des chaînes ci-dessus, puis clique sur Générer !</div>
+  </div>
+
+  <script>
+    const playlistDiv = document.getElementById('playlist');
+    const status = document.getElementById('status');
+    let channels = [];
+
+    function addChannel() {
+      const nameInput = document.getElementById('name');
+      const urlInput = document.getElementById('url');
+      const name = nameInput.value.trim();
+      const url = urlInput.value.trim();
+
+      if (!name || !url) {
+        status.textContent = "Remplis le nom ET l'URL stp !";
+        status.style.color = "#f85149";
+        return;
+      }
+
+      channels.push({ name, url });
+      renderPlaylist();
+
+      nameInput.value = '';
+      urlInput.value = '';
+      status.textContent = `Chaîne "${name}" ajoutée !`;
+      status.style.color = "#58a6ff";
+    }
+
+    function renderPlaylist() {
+      playlistDiv.innerHTML = '';
+      channels.forEach((ch, index) => {
+        const div = document.createElement('div');
+        div.className = 'channel';
+        div.draggable = true;
+        div.dataset.index = index;
+        div.innerHTML = `
+          <span>${ch.name} → ${ch.url.substring(0, 40)}${ch.url.length > 40 ? '...' : ''}</span>
+          <button class="delete-btn" onclick="deleteChannel(${index})">Supprimer</button>
+        `;
+
+        div.addEventListener('dragstart', (e) => {
+          e.target.classList.add('dragging');
+          e.dataTransfer.setData('text/plain', index);
+        });
+
+        div.addEventListener('dragend', (e) => {
+          e.target.classList.remove('dragging');
+        });
+
+        div.addEventListener('dragover', (e) => {
+          e.preventDefault();
+        });
+
+        div.addEventListener('drop', (e) => {
+          e.preventDefault();
+          const fromIndex = parseInt(e.dataTransfer.getData('text/plain'));
+          const toIndex = parseInt(e.currentTarget.dataset.index);
+          if (fromIndex !== toIndex) {
+            const [moved] = channels.splice(fromIndex, 1);
+            channels.splice(toIndex, 0, moved);
+            renderPlaylist();
+          }
+        });
+
+        playlistDiv.appendChild(div);
+      });
+    }
+
+    function deleteChannel(index) {
+      channels.splice(index, 1);
+      renderPlaylist();
+      status.textContent = "Chaîne supprimée.";
+    }
+
+    function generateM3U() {
+      if (channels.length === 0) {
+        status.textContent = "Ajoute au moins une chaîne avant de générer !";
+        status.style.color = "#f85149";
+        return;
+      }
+
+      let m3u = "#EXTM3U\n";
+      channels.forEach(ch => {
+        m3u += `#EXTINF:-1 tvg-name="${ch.name}",${ch.name}\n`;
+        m3u += `${ch.url}\n`;
+      });
+
+      const blob = new Blob([m3u], { type: 'audio/x-mpegurl' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'ma_playlist_iptv.m3u';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      status.textContent = `Téléchargement lancé ! (${channels.length} chaînes)`;
+      status.style.color = "#3fb950";
+    }
+
+    // Permet d'appuyer sur Entrée pour ajouter
+    document.getElementById('url').addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') addChannel();
+    });
+  </script>
+
+</body>
+</html>
